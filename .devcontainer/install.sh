@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+
+# Python packages
+uv sync
+
+# Fabric emulator
 EMULATOR_DIR="${HOME}/fabric-emulator"
 
 if [ ! -d "$EMULATOR_DIR" ]; then
