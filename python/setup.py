@@ -8,6 +8,9 @@ HEADERS = {
     "Authorization": f"Bearer {os.getenv("TOKEN")}"
 }
 
+if HEADERS["Authorization"] == "Bearer " or HEADERS["Authorization"] == "Bearer null":
+    print("This script requires 'TOKEN' env var! You should ensure the mint-token produced this env var!s")
+
 def make_workspace() -> str:
     workspace_name = "RetailAnalytics"
     print(f"Creating workspace: {workspace_name}")
