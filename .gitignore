@@ -5,3 +5,4 @@ project_snapshot.txt
 pack.sh
 
 .env
+__pycache__
