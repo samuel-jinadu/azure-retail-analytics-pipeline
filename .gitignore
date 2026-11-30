@@ -1,0 +1,10 @@
+.venv
+push.sh
+project_snapshot.txt
+.vscode
+pack.sh
+
+fakecloud_data/**
+stackport_data/**
+!fakecloud_data/.gitkeep
+!stackport_data/.gitkeep
