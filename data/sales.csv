@@ -1,0 +1,5 @@
+OrderID,StoreID,Product,Quantity,UnitPrice
+1001,ST-01,Laptop,2,1200.00
+1002,ST-01,Mouse,5,25.00
+1003,ST-02,Monitor,1,300.00
+1004,ST-03,Keyboard,3,45.00
