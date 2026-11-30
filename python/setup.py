@@ -9,7 +9,8 @@ HEADERS = {
 }
 
 if HEADERS["Authorization"] == "Bearer " or HEADERS["Authorization"] == "Bearer null":
-    print("This script requires 'TOKEN' env var! You should ensure the mint-token produced this env var!s")
+    print("This script requires 'TOKEN' env var! You should ensure the mint-token.sh produced this env var!s")
+    exit(1)
 
 def make_workspace() -> str:
     workspace_name = "RetailAnalytics"
