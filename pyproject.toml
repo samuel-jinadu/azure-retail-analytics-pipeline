@@ -4,6 +4,6 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "azure-storage-blob>=12.31.1",
-    "pyodbc>=5.5.0",
+    "pymssql>=2.4.6",
     "requests>=2.34.2",
 ]
