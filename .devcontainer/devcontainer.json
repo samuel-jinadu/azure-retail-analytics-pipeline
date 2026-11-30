@@ -4,6 +4,45 @@
 	"runArgs": [
 		"--privileged"
 	],
+	"forwardPorts": [
+		8443,
+		8444,
+		8445,
+		9443,
+		1433,
+		8085,
+		8585
+	],
+	"portsAttributes": {
+		"8443": {
+			"label": "Entra Emulator",
+			"onAutoForward": "silent"
+		},
+		"8444": {
+			"label": "Key Vault Emulator",
+			"onAutoForward": "silent"
+		},
+		"8445": {
+			"label": "ARM Emulator",
+			"onAutoForward": "silent"
+		},
+		"9443": {
+			"label": "Fabric Emulator & Portal",
+			"onAutoForward": "notify"
+		},
+		"1433": {
+			"label": "SQL Server Warehouse",
+			"onAutoForward": "silent"
+		},
+		"8085": {
+			"label": "Airflow UI",
+			"onAutoForward": "silent"
+		},
+		"8585": {
+			"label": "OpenMetadata UI",
+			"onAutoForward": "silent"
+		}
+	},
 	"features": {
 		"ghcr.io/devcontainers/features/docker-in-docker:2": {
 			"enableNonRootDocker": "true",
