@@ -19,12 +19,12 @@ def yaml_to_json(yaml_path: str | Path, **variables: str) -> str:
 headers = get_headers()
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-PIPELINE_YAML_PATH = SCRIPT_DIR /  "pipeline.yaml"
+PIPELINE_YAML_PATH = SCRIPT_DIR / "config" / "pipeline.yaml"
 WORKSPACE_ID = get_or_create_workspace("RetailAnalytics")
 LAKEHOUSE_ID = get_or_create_item(WORKSPACE_ID, "RetailLakehouse", "Lakehouse")
 WAREHOUSE_ID = get_or_create_item(WORKSPACE_ID, "RetailWarehouse", "Warehouse")
 
-pipeline_id = get_or_create_item(WORKSPACE_ID, "CopySalesToSQL", "DataPipeline")
+pipeline_id = get_or_create_item(WORKSPACE_ID, "Sales Pipeline", "DataPipeline")
 print(f"Pipeline ID: {pipeline_id}")
 
 pipeline_content = yaml_to_json(
