@@ -10,4 +10,5 @@ uv run ./create_tables.py || echo "Something went wrong with creating the tables
 uv run ./upload_data.py || echo "Something went wrong with uploading the data"
 uv run ./run_pipeline.py || echo "Pipeline run failed"
 uv run ./create_schedule.py || echo "Schedule creation failed"
-uv run pytest || echo "Tests failed"
+cd ..
+uv run pytest tests || echo "Tests failed"

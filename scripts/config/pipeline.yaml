@@ -9,6 +9,7 @@ properties:
             location:
               type: LakehouseLocation
               folderPath: Files
+              fileName: placeholder.csv
           linkedService:
             name: RetailLakehouse
             properties:
@@ -16,6 +17,7 @@ properties:
               typeProperties:
                 workspaceId: ${WORKSPACE_ID}
                 artifactId: ${LAKEHOUSE_ID}
+
 
 
     - name: CopyBlobToSQL
