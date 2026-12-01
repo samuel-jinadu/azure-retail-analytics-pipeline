@@ -20,7 +20,12 @@ headers = get_headers()
 prod_ws_id = get_or_create_workspace("RetailAnalytics_PROD")
 lakehouse_id = get_or_create_item(prod_ws_id, "RetailLakehouse", "Lakehouse")
 warehouse_id = get_or_create_item(prod_ws_id, "RetailWarehouse", "Warehouse")
-pipeline_id = get_or_create_item(prod_ws_id, "Sales Pipeline", "DataPipeline")
+ingest_pipeline_id = get_or_create_item(
+    prod_ws_id, "Ingest Bronze Pipeline", "DataPipeline"
+)
+transform_pipeline_id = get_or_create_item(
+    prod_ws_id, "Sales Pipeline", "DataPipeline"
+)
 
 # 2. Render the pipeline YAML for PROD
 yaml_path = Path(__file__).resolve().parent / "config" / "pipeline.yaml"
@@ -29,24 +34,45 @@ rendered_yaml = Template(yaml_path.read_text(encoding="utf-8")).substitute(
     LAKEHOUSE_ID=lakehouse_id,
     WAREHOUSE_ID=warehouse_id,
 )
-pipeline_json = json.dumps(yaml.safe_load(rendered_yaml))
-encoded = base64.b64encode(pipeline_json.encode("utf-8")).decode("utf-8")
+cfg = yaml.safe_load(rendered_yaml)
 
-# 3. Deploy the definition
-resp = requests.post(
-    f"{BASE_URL}/workspaces/{prod_ws_id}/items/{pipeline_id}/updateDefinition",
-    headers=headers,
-    json={
-        "definition": {
-            "parts": [
-                {
-                    "path": "pipeline-content.json",
-                    "payload": encoded,
-                    "payloadType": "InlineBase64",
-                }
-            ]
+
+def deploy_pipeline(pipeline_id: str, payload_obj: dict, label: str) -> None:
+    pipeline_json = json.dumps(payload_obj, indent=2)
+    encoded = base64.b64encode(pipeline_json.encode("utf-8")).decode("utf-8")
+    resp = requests.post(
+        f"{BASE_URL}/workspaces/{prod_ws_id}/items/{pipeline_id}/updateDefinition",
+        headers=headers,
+        json={
+            "definition": {
+                "parts": [
+                    {
+                        "path": "pipeline-content.json",
+                        "payload": encoded,
+                        "payloadType": "InlineBase64",
+                    }
+                ]
+            }
+        },
+        verify=False,
+    )
+    resp.raise_for_status()
+    print(f"Production Deployment Status ({prod_ws_id} - {label}):", resp.status_code)
+
+
+# 3. Deploy both pipeline definitions
+deploy_pipeline(
+    ingest_pipeline_id,
+    {
+        "properties": {
+            "parameters": cfg["parameters"],
+            "activities": cfg["ingest_activities"],
         }
     },
-    verify=False,
+    "Ingest Bronze Pipeline",
 )
-print(f"Production Deployment Status ({prod_ws_id}):", resp.status_code)
+deploy_pipeline(
+    transform_pipeline_id,
+    {"properties": {"activities": cfg["transform_activities"]}},
+    "Sales Pipeline",
+)

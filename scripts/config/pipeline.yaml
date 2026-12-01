@@ -1,122 +1,129 @@
-properties:
-  parameters:
-    fileName:
-      type: String
-      defaultValue: sales.csv
-  activities:
-    - name: CheckFileExists
-      type: Validation
-      typeProperties:
-        source:
-          type: DelimitedTextSource
-          datasetSettings:
-            type: DelimitedText
-            typeProperties:
-              location:
-                type: LakehouseLocation
-                folderPath: Files
-                fileName:
-                  value: "@pipeline().parameters.fileName"
-                  type: Expression
-            linkedService:
-              name: RetailLakehouse
-              properties:
-                type: Lakehouse
-                typeProperties:
-                  workspaceId: ${WORKSPACE_ID}
-                  artifactId: ${LAKEHOUSE_ID}
+parameters:
+  fileName:
+    type: String
+    defaultValue: sales.csv
 
-    - name: CopyBlobToSQL
-      type: Copy
-      dependsOn:
-        - activity: CheckFileExists
-          dependencyConditions:
-            - Succeeded
-      typeProperties:
-        source:
-          type: DelimitedTextSource
-          formatSettings:
-            type: DelimitedTextReadSettings
-          datasetSettings:
-            type: DelimitedText
-            typeProperties:
-              location:
-                type: LakehouseLocation
-                folderPath: Files
-                fileName:
-                  value: "@pipeline().parameters.fileName"
-                  type: Expression
-              columnDelimiter: ","
-              firstRowAsHeader: true
-            linkedService:
-              name: RetailLakehouse
-              properties:
-                type: Lakehouse
-                typeProperties:
-                  workspaceId: ${WORKSPACE_ID}
-                  artifactId: ${LAKEHOUSE_ID}
-        sink:
-          type: LakehouseTableSink
-          writeBehavior: insert
-          datasetSettings:
-            type: DataWarehouseTable
-            typeProperties:
-              schema: dbo
-              table: BronzeSales
-            linkedService:
-              name: RetailWarehouse
-              properties:
-                type: DataWarehouse
-                typeProperties:
-                  workspaceId: ${WORKSPACE_ID}
-                  artifactId: ${WAREHOUSE_ID}
+ingest_activities:
+  - name: CheckFileExists
+    type: Validation
+    typeProperties:
+      source:
+        type: DelimitedTextSource
+        datasetSettings:
+          type: DelimitedText
+          typeProperties:
+            location:
+              type: LakehouseLocation
+              folderPath: Files
+              fileName:
+                value: "@pipeline().parameters.fileName"
+                type: Expression
+          linkedService:
+            name: RetailLakehouse
+            properties:
+              type: Lakehouse
+              typeProperties:
+                workspaceId: ${WORKSPACE_ID}
+                artifactId: ${LAKEHOUSE_ID}
 
-    - name: TransformToSilver
-      type: Script
-      dependsOn:
-        - activity: CopyBlobToSQL
-          dependencyConditions:
-            - Succeeded
-      typeProperties:
-        database:
-          workspaceId: ${WORKSPACE_ID}
-          itemId: ${WAREHOUSE_ID}
-        scripts:
-          - type: NonQuery
-            text: |
-              -- 1. Log bad data (Negative quantities or prices)
-              INSERT INTO dbo.ErrorLog (OrderID, ErrorReason)
-              SELECT OrderID, 'Negative Quantity or Price' 
-              FROM dbo.BronzeSales
-              WHERE Quantity <= 0 OR UnitPrice <= 0;
+  - name: CopyBlobToSQL
+    type: Copy
+    dependsOn:
+      - activity: CheckFileExists
+        dependencyConditions:
+          - Succeeded
+    typeProperties:
+      source:
+        type: DelimitedTextSource
+        formatSettings:
+          type: DelimitedTextReadSettings
+        datasetSettings:
+          type: DelimitedText
+          typeProperties:
+            location:
+              type: LakehouseLocation
+              folderPath: Files
+              fileName:
+                value: "@pipeline().parameters.fileName"
+                type: Expression
+            columnDelimiter: ","
+            firstRowAsHeader: true
+          linkedService:
+            name: RetailLakehouse
+            properties:
+              type: Lakehouse
+              typeProperties:
+                workspaceId: ${WORKSPACE_ID}
+                artifactId: ${LAKEHOUSE_ID}
+      sink:
+        type: LakehouseTableSink
+        tableActionOption: Overwrite
+        datasetSettings:
+          type: LakehouseTable
+          typeProperties:
+            table: BronzeSales
+          linkedService:
+            name: RetailLakehouse
+            properties:
+              type: Lakehouse
+              typeProperties:
+                workspaceId: ${WORKSPACE_ID}
+                artifactId: ${LAKEHOUSE_ID}
 
-              -- 2. Get the last processed OrderID
-              DECLARE @LastWatermark INT;
-              SELECT @LastWatermark = LastWatermarkValue 
-              FROM dbo.WatermarkTable 
-              WHERE TableName = 'SilverSales';
+transform_activities:
+  - name: TransformToSilver
+    type: Script
+    typeProperties:
+      database:
+        workspaceId: ${WORKSPACE_ID}
+        itemId: ${WAREHOUSE_ID}
+      scripts:
+        - type: NonQuery
+          text: |
+            -- 0. Load reflected Lakehouse BronzeSales into Warehouse BronzeSales
+            TRUNCATE TABLE dbo.BronzeSales;
+            INSERT INTO dbo.BronzeSales (OrderID, StoreID, Product, Quantity, UnitPrice)
+            SELECT 
+                CAST(OrderID AS INT),
+                CAST(StoreID AS VARCHAR(50)),
+                CAST(Product AS VARCHAR(100)),
+                CAST(Quantity AS INT),
+                CAST(UnitPrice AS DECIMAL(10, 2))
+            FROM [${LAKEHOUSE_ID}].[dbo].[BronzeSales];
 
-              -- 3. Insert ONLY new and valid records into Silver
-              INSERT INTO dbo.SilverSales (OrderID, StoreID, Product, Quantity, UnitPrice, TotalAmount)
-              SELECT 
-                  OrderID, 
-                  StoreID, 
-                  Product, 
-                  Quantity, 
-                  UnitPrice, 
-                  (Quantity * UnitPrice) AS TotalAmount
-              FROM dbo.BronzeSales
-              WHERE OrderID > ISNULL(@LastWatermark, 0) 
-                AND Quantity > 0 
-                AND UnitPrice > 0;
+            -- 1. Log bad data (Negative quantities or prices)
+            INSERT INTO dbo.ErrorLog (OrderID, ErrorReason)
+            SELECT OrderID, 'Negative Quantity or Price' 
+            FROM dbo.BronzeSales
+            WHERE Quantity <= 0 OR UnitPrice <= 0;
 
-              -- 4. Update the watermark 
-              UPDATE dbo.WatermarkTable
-              SET LastWatermarkValue = ISNULL(
-                  (SELECT MAX(OrderID) FROM dbo.BronzeSales),
-                  @LastWatermark
-              )
-              WHERE TableName = 'SilverSales';
-              
-              -- 5. Clear the raw table
-              TRUNCATE TABLE dbo.BronzeSales;
+            -- 2. Get the last processed OrderID
+            DECLARE @LastWatermark INT;
+            SELECT @LastWatermark = LastWatermarkValue 
+            FROM dbo.WatermarkTable 
+            WHERE TableName = 'SilverSales';
+
+            -- 3. Insert ONLY new and valid records into Silver
+            INSERT INTO dbo.SilverSales (OrderID, StoreID, Product, Quantity, UnitPrice, TotalAmount)
+            SELECT 
+                OrderID, 
+                StoreID, 
+                Product, 
+                Quantity, 
+                UnitPrice, 
+                (Quantity * UnitPrice) AS TotalAmount
+            FROM dbo.BronzeSales
+            WHERE OrderID > ISNULL(@LastWatermark, 0) 
+              AND Quantity > 0 
+              AND UnitPrice > 0;
+
+            -- 4. Update the watermark 
+            UPDATE dbo.WatermarkTable
+            SET LastWatermarkValue = ISNULL(
+                (SELECT MAX(OrderID) FROM dbo.BronzeSales),
+                @LastWatermark
+            )
+            WHERE TableName = 'SilverSales';
+            
+            -- 5. Clear the raw table
+            TRUNCATE TABLE dbo.BronzeSales;

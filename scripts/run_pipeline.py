@@ -27,38 +27,81 @@ PIPELINE_YAML_PATH = SCRIPT_DIR / "config" / "pipeline.yaml"
 workspace_id = get_or_create_workspace(WORKSPACE_NAME)
 lakehouse_id = get_or_create_item(workspace_id, "RetailLakehouse", "Lakehouse")
 warehouse_id = get_or_create_item(workspace_id, "RetailWarehouse", "Warehouse")
-pipeline_id = get_or_create_item(workspace_id, "Sales Pipeline", "DataPipeline")
-print(f"Pipeline ID ({WORKSPACE_NAME}): {pipeline_id}")
+ingest_pipeline_id = get_or_create_item(workspace_id, "Ingest Bronze Pipeline", "DataPipeline")
+transform_pipeline_id = get_or_create_item(workspace_id, "Sales Pipeline", "DataPipeline")
 
-pipeline_content = json.dumps(
-    yaml.safe_load(
-        Template(PIPELINE_YAML_PATH.read_text(encoding="utf-8")).substitute(
-            WORKSPACE_ID=workspace_id,
-            LAKEHOUSE_ID=lakehouse_id,
-            WAREHOUSE_ID=warehouse_id,
-        )
-    ),
-    indent=2,
-)
-
-encoded_payload = base64.b64encode(pipeline_content.encode("utf-8")).decode("utf-8")
-def_resp = requests.post(
-    f"{BASE_URL}/workspaces/{workspace_id}/items/{pipeline_id}/updateDefinition",
+lh_info = requests.get(
+    f"{BASE_URL}/workspaces/{workspace_id}/lakehouses/{lakehouse_id}",
     headers=headers,
-    json={
-        "definition": {
-            "parts": [
-                {
-                    "path": "pipeline-content.json",
-                    "payload": encoded_payload,
-                    "payloadType": "InlineBase64",
-                }
-            ]
-        }
-    },
     verify=False,
+).json()
+sql_endpoint_id = lh_info["properties"]["sqlEndpointProperties"]["id"]
+
+cfg = yaml.safe_load(
+    Template(PIPELINE_YAML_PATH.read_text(encoding="utf-8")).substitute(
+        WORKSPACE_ID=workspace_id,
+        LAKEHOUSE_ID=lakehouse_id,
+        WAREHOUSE_ID=warehouse_id,
+    )
 )
-print("Update definition:", def_resp.status_code, def_resp.text)
+
+
+def update_pipeline(pid: str, payload_obj: dict) -> None:
+    encoded = base64.b64encode(json.dumps(payload_obj, indent=2).encode("utf-8")).decode("utf-8")
+    resp = requests.post(
+        f"{BASE_URL}/workspaces/{workspace_id}/items/{pid}/updateDefinition",
+        headers=headers,
+        json={
+            "definition": {
+                "parts": [
+                    {
+                        "path": "pipeline-content.json",
+                        "payload": encoded,
+                        "payloadType": "InlineBase64",
+                    }
+                ]
+            }
+        },
+        verify=False,
+    )
+    resp.raise_for_status()
+
+
+def run_and_wait(pid: str, label: str, body: dict | None = None) -> None:
+    resp = requests.post(
+        f"{BASE_URL}/workspaces/{workspace_id}/items/{pid}/jobs/instances?jobType=Pipeline",
+        headers=headers,
+        json=body or {},
+        verify=False,
+    )
+    resp.raise_for_status()
+    job_id = (
+        resp.json().get("id")
+        if resp.text
+        else resp.headers.get("Location", "").rstrip("/").split("/")[-1]
+    )
+    status = "Running"
+    while status in ("Running", "NotStarted", "InProgress"):
+        time.sleep(2)
+        poll = requests.get(
+            f"{BASE_URL}/workspaces/{workspace_id}/items/{pid}/jobs/instances/{job_id}",
+            headers=headers,
+            verify=False,
+        ).json()
+        status = poll.get("status")
+        print(f"[{label}] status: {status}")
+    if status != "Completed":
+        raise RuntimeError(f"[{label}] failed: {poll}")
+
+
+update_pipeline(
+    ingest_pipeline_id,
+    {"properties": {"parameters": cfg["parameters"], "activities": cfg["ingest_activities"]}},
+)
+update_pipeline(
+    transform_pipeline_id,
+    {"properties": {"activities": cfg["transform_activities"]}},
+)
 
 
 class StaticTokenCredential:
@@ -78,45 +121,22 @@ container = blob_service.get_container_client(WORKSPACE_NAME)
 csv_files = sorted(
     b.name.split("/")[-1]
     for b in container.list_blobs(name_starts_with="RetailLakehouse.Lakehouse/Files/")
-    if b.name.endswith(".csv")
+    if b.name.endswith(".csv") and b.size > 0
 )
 
-if not csv_files:
-    print("No CSV files found in OneLake Files/.")
-    exit(0)
-
 for csv_file in csv_files:
-    print(f"Triggering Pipeline for {csv_file}...")
-    resp = requests.post(
-        f"{BASE_URL}/workspaces/{workspace_id}/items/{pipeline_id}/jobs/instances?jobType=Pipeline",
+    print(f"Processing {csv_file}...")
+    run_and_wait(
+        ingest_pipeline_id,
+        f"Ingest {csv_file}",
+        {"executionData": {"parameters": {"fileName": csv_file}}},
+    )
+    refresh_resp = requests.post(
+        f"{BASE_URL}/workspaces/{workspace_id}/sqlEndpoints/{sql_endpoint_id}/refreshMetadata",
         headers=headers,
-        json={"executionData": {"parameters": {"fileName": csv_file}}},
+        json={},
         verify=False,
     )
-    if not resp.ok:
-        print(f"Trigger failed ({resp.status_code}): {resp.text}")
-        exit(1)
-
-    job_id = (
-        resp.json().get("id")
-        if resp.text
-        else resp.headers.get("Location", "").rstrip("/").split("/")[-1]
-    )
-    print(f"Job ID ({csv_file}): {job_id}")
-
-    status = "Running"
-    while status in ("Running", "NotStarted", "InProgress"):
-        time.sleep(2)
-        poll_resp = requests.get(
-            f"{BASE_URL}/workspaces/{workspace_id}/items/{pipeline_id}/jobs/instances/{job_id}",
-            headers=headers,
-            verify=False,
-        )
-        status = poll_resp.json().get("status")
-        print(f"Current status ({csv_file}): {status}")
-
-    if status == "Completed":
-        print(f"Pipeline executed successfully for {csv_file}!")
-    else:
-        print(f"Pipeline failed for {csv_file}: {poll_resp.json()}")
-        exit(1)
+    refresh_resp.raise_for_status()
+    run_and_wait(transform_pipeline_id, f"Transform {csv_file}")
+    print(f"Completed {csv_file}!")
