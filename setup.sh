@@ -22,3 +22,5 @@ make status
 cd "${PROJECT_DIR}/terraform"
 terraform init
 terraform apply -auto-approve
+
+docker exec legacy-store-vm /usr/local/bin/upload_sales.sh
