@@ -10,7 +10,7 @@ BASE_URL = f"{os.getenv("FABRIC_HOST")}/v1"
 def get_headers() -> dict:
     token = os.getenv("TOKEN")
     if not token or token == "null":
-        raise RuntimeError("Missing TOKEN env var! Run: source ./python/mint-token.sh")
+        raise RuntimeError("Missing TOKEN env var! Run: source ./python/mint-tokens.sh")
     return {
         "Content-Type": "application/json",
         "Authorization": f"Bearer {token}",
