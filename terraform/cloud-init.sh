@@ -21,7 +21,7 @@ STORAGE_TOKEN=$(curl -sk "${OAUTH_HOST}/${TENANT_ID}/oauth2/v2.0/token" \
   -d grant_type=client_credentials \
   -d client_id="${CLIENT_ID}" \
   -d client_secret="${CLIENT_SECRET}" \
-  -d scope="https://azure.com" | jq -r .access_token)
+  -d scope="https://storage.azure.com/.default" | jq -r .access_token)
 
 FILENAME="sales_$(date +%Y%m%d).csv"
 ONELAKE_URL="${FABRIC_HOST}/onelake/RetailAnalytics/RetailLakehouse.Lakehouse/Files/${FILENAME}"
