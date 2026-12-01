@@ -15,8 +15,6 @@ def yaml_to_json(yaml_path: str | Path, **variables: str) -> str:
 
 urllib3.disable_warnings()
 
-TOKEN = os.getenv("TOKEN")
-HEADERS = {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"}
 WORKSPACE_ID = get_or_create_workspace("RetailAnalytics")
 PIPELINE_ID = get_or_create_item(WORKSPACE_ID, "Sales Pipeline", "DataPipeline")
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -27,7 +25,7 @@ schedule_payload = yaml_to_json(SCHEDULE_YAML_PATH)
 
 resp = requests.post(
     f"{BASE_URL}/workspaces/{WORKSPACE_ID}/items/{PIPELINE_ID}/jobs/Pipeline/schedules",
-    headers=HEADERS,
+    headers=get_headers(),
     json=schedule_payload,
     verify=False,
 )
