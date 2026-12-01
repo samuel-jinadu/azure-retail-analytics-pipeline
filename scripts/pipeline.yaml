@@ -1,0 +1,74 @@
+properties:
+  activities:
+    - name: CopyBlobToSQL
+      type: Copy
+      typeProperties:
+        source:
+          type: DelimitedTextSource
+          storeSettings:
+            type: LakehouseReadSettings
+            recursive: true
+          formatSettings:
+            type: DelimitedTextReadSettings
+          datasetSettings:
+            type: DelimitedText
+            typeProperties:
+              location:
+                type: LakehouseLocation
+                fileName: sales.csv
+                folderPath: Files
+              columnDelimiter: ","
+              firstRowAsHeader: true
+            linkedService:
+              name: RetailLakehouse
+              properties:
+                type: Lakehouse
+                typeProperties:
+                  workspaceId: ${WORKSPACE_ID}
+                  artifactId: ${LAKEHOUSE_ID}
+        sink:
+          type: LakehouseTableSink
+          writeBehavior: insert
+          datasetSettings:
+            type: DataWarehouseTable
+            typeProperties:
+              schema: dbo
+              table: RawSales
+            linkedService:
+              name: RetailWarehouse
+              properties:
+                type: DataWarehouse
+                typeProperties:
+                  workspaceId: ${WORKSPACE_ID}
+                  artifactId: ${WAREHOUSE_ID}
+    - name: TransformToSilver
+      type: Script
+      dependsOn:
+        - activity: CopyBlobToSQL
+          dependencyConditions:
+            - Succeeded
+      typeProperties:
+        scripts:
+          - type: Query
+            text: |
+              -- Clean and enrich the data
+              INSERT INTO dbo.SilverSales (OrderID, StoreID, Product, Quantity, UnitPrice, TotalAmount)
+              SELECT 
+                  OrderID, 
+                  StoreID, 
+                  Product, 
+                  Quantity, 
+                  UnitPrice, 
+                  (Quantity * UnitPrice) AS TotalAmount
+              FROM dbo.RawSales
+              WHERE Quantity > 0 AND UnitPrice > 0;
+              
+              -- Optional: Clear the raw table for the next run
+              TRUNCATE TABLE dbo.RawSales;
+        linkedService:
+          name: RetailWarehouse
+          properties:
+            type: DataWarehouse
+            typeProperties:
+              workspaceId: ${WORKSPACE_ID}
+              artifactId: ${WAREHOUSE_ID}

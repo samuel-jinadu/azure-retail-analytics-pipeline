@@ -3,86 +3,29 @@ import base64
 import json
 import requests
 from fabric_resources import BASE_URL, get_headers, get_or_create_workspace, get_or_create_item
+import json
+from pathlib import Path
+import yaml
+
+# helper function
+def yaml_to_json(yaml_path: str | Path) -> str:
+    data = yaml.safe_load(Path(yaml_path).read_text(encoding="utf-8"))
+    return json.dumps(data, indent=2)
 
 headers = get_headers()
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+PIPELINE_YAML_PATH = SCRIPT_DIR.parent /  "pipeline.yaml"
 WORKSPACE_ID = get_or_create_workspace("RetailAnalytics")
 LAKEHOUSE_ID = get_or_create_item(WORKSPACE_ID, "RetailLakehouse", "Lakehouse")
 WAREHOUSE_ID = get_or_create_item(WORKSPACE_ID, "RetailWarehouse", "Warehouse")
 
-# 1. Get or create the DataPipeline item
 pipeline_id = get_or_create_item(WORKSPACE_ID, "CopySalesToSQL", "DataPipeline")
 print(f"Pipeline ID: {pipeline_id}")
 
-# 2. Attach/Update the pipeline definition (Fabric expects base64-encoded pipeline-content.json)
-pipeline_content = {
-    "properties": {
-        "activities": [
-            {
-                "name": "CopyBlobToSQL",
-                "type": "Copy",
-                "typeProperties": {
-                    "source": {
-                        "type": "DelimitedTextSource",
-                        "storeSettings": {
-                            "type": "LakehouseReadSettings",
-                            "recursive": True,
-                        },
-                        "formatSettings": {
-                            "type": "DelimitedTextReadSettings",
-                        },
-                        "datasetSettings": {
-                            "type": "DelimitedText",
-                            "typeProperties": {
-                                "location": {
-                                    "type": "LakehouseLocation",
-                                    "fileName": "sales.csv",
-                                    "folderPath": "Files",
-                                },
-                                "columnDelimiter": ",",
-                                "firstRowAsHeader": True,
-                            },
-                            "linkedService": {
-                                "name": "RetailLakehouse",
-                                "properties": {
-                                    "type": "Lakehouse",
-                                    "typeProperties": {
-                                        "workspaceId": WORKSPACE_ID,
-                                        "artifactId": LAKEHOUSE_ID,
-                                    },
-                                },
-                            },
-                        },
-                    },
-                    "sink": {
-                        "type": "LakehouseTableSink",
-                        "writeBehavior": "insert",
-                        "datasetSettings": {
-                            "type": "DataWarehouseTable",
-                            "typeProperties": {
-                                "schema": "dbo",
-                                "table": "RawSales",
-                            },
-                            "linkedService": {
-                                "name": "RetailWarehouse",
-                                "properties": {
-                                    "type": "DataWarehouse",
-                                    "typeProperties": {
-                                        "workspaceId": WORKSPACE_ID,
-                                        "artifactId": WAREHOUSE_ID,
-                                    },
-                                },
-                            },
-                        },
-                    },
-                },
-            }
-        ]
-    }
-}
+pipeline_content = yaml_to_json(PIPELINE_YAML_PATH)
 
-
-encoded_payload = base64.b64encode(json.dumps(pipeline_content).encode("utf-8")).decode("utf-8")
+encoded_payload = base64.b64encode(pipeline_content.encode("utf-8")).decode("utf-8")
 def_resp = requests.post(
     f"{BASE_URL}/workspaces/{WORKSPACE_ID}/items/{pipeline_id}/updateDefinition",
     headers=headers,
