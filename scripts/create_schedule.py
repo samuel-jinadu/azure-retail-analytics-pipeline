@@ -9,6 +9,7 @@ from fabric_resources import (
     get_headers,
     get_or_create_item,
     get_or_create_workspace,
+    WORKSPACE_NAME
 )
 
 
@@ -20,7 +21,7 @@ def yaml_to_json(yaml_path: str | Path, **variables: str) -> str:
 
 urllib3.disable_warnings()
 
-WORKSPACE_ID = get_or_create_workspace("RetailAnalytics")
+WORKSPACE_ID = get_or_create_workspace(WORKSPACE_NAME)
 PIPELINE_ID = get_or_create_item(WORKSPACE_ID, "Sales Pipeline", "DataPipeline")
 SCRIPT_DIR = Path(__file__).resolve().parent
 SCHEDULE_YAML_PATH = SCRIPT_DIR / "config" / "schedule.yaml"

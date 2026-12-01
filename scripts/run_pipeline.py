@@ -5,43 +5,42 @@ from pathlib import Path
 from string import Template
 
 import requests
+import urllib3
 import yaml
 from fabric_resources import (
     BASE_URL,
+    WORKSPACE_NAME,
     get_headers,
     get_or_create_item,
     get_or_create_workspace,
 )
 
-
-def yaml_to_json(yaml_path: str | Path, **variables: str) -> str:
-    raw_yaml = Path(yaml_path).read_text(encoding="utf-8")
-    rendered_yaml = Template(raw_yaml).substitute(**variables)
-    data = yaml.safe_load(rendered_yaml)
-    return json.dumps(data, indent=2)
-
-
+urllib3.disable_warnings()
 headers = get_headers()
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PIPELINE_YAML_PATH = SCRIPT_DIR / "config" / "pipeline.yaml"
-WORKSPACE_ID = get_or_create_workspace("RetailAnalytics")
-LAKEHOUSE_ID = get_or_create_item(WORKSPACE_ID, "RetailLakehouse", "Lakehouse")
-WAREHOUSE_ID = get_or_create_item(WORKSPACE_ID, "RetailWarehouse", "Warehouse")
 
-pipeline_id = get_or_create_item(WORKSPACE_ID, "Sales Pipeline", "DataPipeline")
-print(f"Pipeline ID: {pipeline_id}")
+workspace_id = get_or_create_workspace(WORKSPACE_NAME)
+lakehouse_id = get_or_create_item(workspace_id, "RetailLakehouse", "Lakehouse")
+warehouse_id = get_or_create_item(workspace_id, "RetailWarehouse", "Warehouse")
+pipeline_id = get_or_create_item(workspace_id, "Sales Pipeline", "DataPipeline")
+print(f"Pipeline ID ({WORKSPACE_NAME}): {pipeline_id}")
 
-pipeline_content = yaml_to_json(
-    PIPELINE_YAML_PATH,
-    WORKSPACE_ID=WORKSPACE_ID,
-    LAKEHOUSE_ID=LAKEHOUSE_ID,
-    WAREHOUSE_ID=WAREHOUSE_ID,
+pipeline_content = json.dumps(
+    yaml.safe_load(
+        Template(PIPELINE_YAML_PATH.read_text(encoding="utf-8")).substitute(
+            WORKSPACE_ID=workspace_id,
+            LAKEHOUSE_ID=lakehouse_id,
+            WAREHOUSE_ID=warehouse_id,
+        )
+    ),
+    indent=2,
 )
 
 encoded_payload = base64.b64encode(pipeline_content.encode("utf-8")).decode("utf-8")
 def_resp = requests.post(
-    f"{BASE_URL}/workspaces/{WORKSPACE_ID}/items/{pipeline_id}/updateDefinition",
+    f"{BASE_URL}/workspaces/{workspace_id}/items/{pipeline_id}/updateDefinition",
     headers=headers,
     json={
         "definition": {
@@ -58,10 +57,9 @@ def_resp = requests.post(
 )
 print("Update definition:", def_resp.status_code, def_resp.text)
 
-# 3. Trigger the Pipeline (jobType MUST be in the query string!)
 print("Triggering Pipeline...")
 resp = requests.post(
-    f"{BASE_URL}/workspaces/{WORKSPACE_ID}/items/{pipeline_id}/jobs/instances?jobType=Pipeline",
+    f"{BASE_URL}/workspaces/{workspace_id}/items/{pipeline_id}/jobs/instances?jobType=Pipeline",
     headers=headers,
     verify=False,
 )
@@ -69,22 +67,18 @@ if not resp.ok:
     print(f"Trigger failed ({resp.status_code}): {resp.text}")
     exit(1)
 
-# Fabric returns 202 Accepted with empty body; job_id is at the end of the Location header (or in JSON if emulator returns it)
-if resp.text:
-    job_id = resp.json().get("id")
-else:
-    location = resp.headers.get("Location", "")
-    job_id = location.rstrip("/").split("/")[-1]
-
+job_id = (
+    resp.json().get("id")
+    if resp.text
+    else resp.headers.get("Location", "").rstrip("/").split("/")[-1]
+)
 print(f"Job ID: {job_id}")
 
-# 4. Poll for completion
-print("Waiting for pipeline to finish...")
 status = "Running"
 while status in ("Running", "NotStarted", "InProgress"):
     time.sleep(2)
     poll_resp = requests.get(
-        f"{BASE_URL}/workspaces/{WORKSPACE_ID}/items/{pipeline_id}/jobs/instances/{job_id}",
+        f"{BASE_URL}/workspaces/{workspace_id}/items/{pipeline_id}/jobs/instances/{job_id}",
         headers=headers,
         verify=False,
     )

@@ -6,6 +6,8 @@ import mssql_python
 os.environ["MSSQL_PYTHON_NATIVE_PROVIDER"] = "mssql-odbc"
 
 SQL_TOKEN = os.getenv("SQL_TOKEN")
+WORKSPACE_NAME = os.getenv("WORKSPACE_NAME", "RetailAnalytics")
+
 if not SQL_TOKEN:
     print("SQL_TOKEN missing!")
     exit(1)
@@ -23,7 +25,7 @@ class StaticTokenProvider:
 
 try:
     conn = mssql_python.connect(
-        "SERVER=RetailAnalytics.127.0.0.1.nip.io,1433;DATABASE=RetailWarehouse;Encrypt=no;",
+        f"SERVER={WORKSPACE_NAME}.127.0.0.1.nip.io,1433;DATABASE=RetailWarehouse;Encrypt=no;",
         token_provider=StaticTokenProvider(SQL_TOKEN),
         autocommit=True,
     )
@@ -38,7 +40,6 @@ try:
             UnitPrice DECIMAL(10, 2)
         )
     """)
-    print("Table dbo.BronzeSales created successfully.")
 
     cursor.execute("""
         IF OBJECT_ID('dbo.SilverSales', 'U') IS NULL
@@ -48,12 +49,10 @@ try:
             Product VARCHAR(100),
             Quantity INT,
             UnitPrice DECIMAL(10, 2),
-            TotalAmount DECIMAL(12, 2) -- New enriched column
+            TotalAmount DECIMAL(12, 2)
         )
     """)
-    print("Table dbo.SilverSales created successfully.")
 
-    
     cursor.execute("""
         IF OBJECT_ID('dbo.WatermarkTable', 'U') IS NULL
         BEGIN
@@ -61,13 +60,10 @@ try:
                 TableName VARCHAR(100) PRIMARY KEY,
                 LastWatermarkValue INT
             );
-            -- Seed the table
             INSERT INTO dbo.WatermarkTable (TableName, LastWatermarkValue)
             VALUES ('SilverSales', 0);
         END
     """)
-    print("Table dbo.WatermarkTable created successfully.")
-
 
     cursor.execute("""
         IF OBJECT_ID('dbo.ErrorLog', 'U') IS NULL
@@ -78,6 +74,6 @@ try:
             LoggedAt DATETIME DEFAULT GETDATE()
         )
     """)
-    print("Table dbo.ErrorLog created successfully.")
+    print(f"Tables verified in {WORKSPACE_NAME}.RetailWarehouse.")
 except Exception as e:
     print(f"Database error: {e}")

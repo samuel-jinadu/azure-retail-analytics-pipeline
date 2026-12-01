@@ -13,6 +13,7 @@ DATA_PATH = SCRIPT_DIR.parent / "data"
 
 ACCOUNT_URL = os.getenv("FABRIC_HOST")
 STORAGE_TOKEN = os.getenv("STORAGE_TOKEN")
+WORKSPACE_NAME = os.getenv("WORKSPACE_NAME", "RetailAnalytics")
 
 if not ACCOUNT_URL or not STORAGE_TOKEN:
     print("FABRIC_HOST or STORAGE_TOKEN missing!")
@@ -34,13 +35,15 @@ try:
         connection_verify=False,
     )
 
-   
     for path in DATA_PATH.glob("*.csv"):
+        if not path.is_file():
+            continue
         blob_client = blob_service_client.get_blob_client(
-                container="RetailAnalytics", blob=f"RetailLakehouse.Lakehouse/Files/{path.name}"
-            )
+            container=WORKSPACE_NAME,
+            blob=f"RetailLakehouse.Lakehouse/Files/{path.name}",
+        )
         with open(path, "rb") as data:
             blob_client.upload_blob(data, overwrite=True)
-            print(f"Successfully uploaded {path.name} to OneLake!")
+            print(f"Successfully uploaded {path.name} to {WORKSPACE_NAME} OneLake!")
 except Exception as e:
     print(f"Upload failed: {e}")

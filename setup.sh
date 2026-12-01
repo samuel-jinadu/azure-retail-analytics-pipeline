@@ -2,14 +2,15 @@
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$PROJECT_DIR"
 
 # 1. Python packages
 uv sync
 
 # 2. Fabric emulator
-EMULATOR_DIR="${HOME}/fabric-emulator"
+EMULATOR_DIR="fabric-emulator"
 if [ ! -d "$EMULATOR_DIR" ]; then
-  git clone https://github.com "$EMULATOR_DIR"
+  git clone https://github.com/calvinchengx/fabric-emulator
 fi
 
 cd "$EMULATOR_DIR"

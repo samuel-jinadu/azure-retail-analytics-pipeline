@@ -16,3 +16,11 @@ cd "$EMULATOR_DIR"
 make doctor
 make up PROFILE="--profile governance --profile airflow"
 make status
+
+
+DEVCONTAINER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$DEVCONTAINER_DIR"
+cd ..
+cd "terraform"
+terraform init
+terraform apply -auto-approve
