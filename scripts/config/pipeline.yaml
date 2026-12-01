@@ -8,7 +8,6 @@ properties:
           typeProperties:
             location:
               type: LakehouseLocation
-              wildcardFileName: "*.csv"
               folderPath: Files
           linkedService:
             name: RetailLakehouse
@@ -17,7 +16,7 @@ properties:
               typeProperties:
                 workspaceId: ${WORKSPACE_ID}
                 artifactId: ${LAKEHOUSE_ID}
-        minimumSize: 10 # Fail if the file is smaller than 10 bytes
+
 
     - name: CopyBlobToSQL
       type: Copy
