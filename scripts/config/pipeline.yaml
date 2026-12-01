@@ -1,7 +1,30 @@
 properties:
   activities:
+    - name: CheckFileExists
+      type: Validation
+      typeProperties:
+        datasetSettings:
+          type: DelimitedText
+          typeProperties:
+            location:
+              type: LakehouseLocation
+              wildcardFileName: "*.csv"
+              folderPath: Files
+          linkedService:
+            name: RetailLakehouse
+            properties:
+              type: Lakehouse
+              typeProperties:
+                workspaceId: ${WORKSPACE_ID}
+                artifactId: ${LAKEHOUSE_ID}
+        minimumSize: 10 # Fail if the file is smaller than 10 bytes
+
     - name: CopyBlobToSQL
       type: Copy
+      dependsOn:
+        - activity: CheckFileExists
+          dependencyConditions:
+            - Succeeded
       typeProperties:
         source:
           type: DelimitedTextSource
@@ -51,50 +74,42 @@ properties:
         scripts:
           - type: Query
             text: |
-              BEGIN TRY
-                BEGIN TRANSACTION;
+              -- 1. Log bad data (Negative quantities or prices)
+              INSERT INTO dbo.ErrorLog (OrderID, ErrorReason)
+              SELECT OrderID, 'Negative Quantity or Price' 
+              FROM dbo.BronzeSales
+              WHERE Quantity <= 0 OR UnitPrice <= 0;
 
-                -- 1. Get the last processed OrderID
-                DECLARE @LastWatermark INT;
-                SELECT @LastWatermark = LastWatermarkValue 
-                FROM dbo.WatermarkTable 
-                WHERE TableName = 'SilverSales';
+              -- 2. Get the last processed OrderID
+              DECLARE @LastWatermark INT;
+              SELECT @LastWatermark = LastWatermarkValue 
+              FROM dbo.WatermarkTable 
+              WHERE TableName = 'SilverSales';
 
-                -- 2. Insert ONLY new records into Silver
-                INSERT INTO dbo.SilverSales (OrderID, StoreID, Product, Quantity, UnitPrice, TotalAmount)
-                SELECT 
-                    OrderID, 
-                    StoreID, 
-                    Product, 
-                    Quantity, 
-                    UnitPrice, 
-                    (Quantity * UnitPrice) AS TotalAmount
-                FROM dbo.BronzeSales
-                WHERE OrderID > ISNULL(@LastWatermark, 0) 
-                  AND Quantity > 0 
-                  AND UnitPrice > 0;
+              -- 3. Insert ONLY new and valid records into Silver
+              INSERT INTO dbo.SilverSales (OrderID, StoreID, Product, Quantity, UnitPrice, TotalAmount)
+              SELECT 
+                  OrderID, 
+                  StoreID, 
+                  Product, 
+                  Quantity, 
+                  UnitPrice, 
+                  (Quantity * UnitPrice) AS TotalAmount
+              FROM dbo.BronzeSales
+              WHERE OrderID > ISNULL(@LastWatermark, 0) 
+                AND Quantity > 0 
+                AND UnitPrice > 0;
 
-                -- 3. Update the watermark safely (falls back to @LastWatermark if no valid rows)
-                UPDATE dbo.WatermarkTable
-                SET LastWatermarkValue = ISNULL(
-                    (SELECT MAX(OrderID) FROM dbo.BronzeSales WHERE Quantity > 0 AND UnitPrice > 0), 
-                    ISNULL(@LastWatermark, 0)
-                )
-                WHERE TableName = 'SilverSales';
-                
-                -- 4. Clear the raw table for the next run
-                TRUNCATE TABLE dbo.BronzeSales;
-
-                COMMIT TRANSACTION;
-              END TRY
-              BEGIN CATCH
-                -- If anything fails, undo all changes made in this script
-                IF @@TRANCOUNT > 0
-                  ROLLBACK TRANSACTION;
-
-                -- Re-throw the original error so Fabric marks the pipeline activity as Failed
-                THROW;
-              END CATCH;
+              -- 4. Update the watermark 
+              UPDATE dbo.WatermarkTable
+              SET LastWatermarkValue = ISNULL(
+                  (SELECT MAX(OrderID) FROM dbo.BronzeSales), -- Update to the absolute max, even if the row was bad, so we don't get stuck
+                  @LastWatermark
+              )
+              WHERE TableName = 'SilverSales';
+              
+              -- 5. Clear the raw table
+              TRUNCATE TABLE dbo.BronzeSales;
         linkedService:
           name: RetailWarehouse
           properties:
