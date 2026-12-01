@@ -3,7 +3,6 @@ import time
 
 import mssql_python
 
-# Use the pure-Rust ODBC provider (no apt-get packages needed)
 os.environ["MSSQL_PYTHON_NATIVE_PROVIDER"] = "mssql-odbc"
 
 SQL_TOKEN = os.getenv("SQL_TOKEN")
@@ -53,5 +52,20 @@ try:
         )
     """)
     print("Table dbo.SilverSales created successfully.")
+
+    
+    cursor.execute("""
+        IF OBJECT_ID('dbo.WatermarkTable', 'U') IS NULL
+        BEGIN
+            CREATE TABLE dbo.WatermarkTable (
+                TableName VARCHAR(100) PRIMARY KEY,
+                LastWatermarkValue INT
+            );
+            -- Seed the table
+            INSERT INTO dbo.WatermarkTable (TableName, LastWatermarkValue)
+            VALUES ('SilverSales', 0);
+        END
+    """)
+    print("Table dbo.WatermarkTable created successfully.")
 except Exception as e:
     print(f"Database error: {e}")

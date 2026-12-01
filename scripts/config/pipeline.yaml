@@ -51,7 +51,13 @@ properties:
         scripts:
           - type: Query
             text: |
-              -- Clean and enrich the data
+              -- 1. Get the last processed OrderID
+              DECLARE @LastWatermark INT;
+              SELECT @LastWatermark = LastWatermarkValue 
+              FROM dbo.WatermarkTable 
+              WHERE TableName = 'SilverSales';
+
+              -- 2. Insert ONLY new records into Silver
               INSERT INTO dbo.SilverSales (OrderID, StoreID, Product, Quantity, UnitPrice, TotalAmount)
               SELECT 
                   OrderID, 
@@ -61,9 +67,16 @@ properties:
                   UnitPrice, 
                   (Quantity * UnitPrice) AS TotalAmount
               FROM dbo.BronzeSales
-              WHERE Quantity > 0 AND UnitPrice > 0;
+              WHERE OrderID > ISNULL(@LastWatermark, 0) 
+                AND Quantity > 0 
+                AND UnitPrice > 0;
+
+              -- 3. Update the watermark to the new highest OrderID
+              UPDATE dbo.WatermarkTable
+              SET LastWatermarkValue = (SELECT ISNULL(MAX(OrderID), 0) FROM dbo.SilverSales)
+              WHERE TableName = 'SilverSales';
               
-              -- Optional: Clear the raw table for the next run
+              -- 4. Clear the raw table for the next run
               TRUNCATE TABLE dbo.BronzeSales;
         linkedService:
           name: RetailWarehouse
