@@ -30,13 +30,22 @@ GRAPH_TOKEN=$(curl -sk "${OAUTH_HOST}/${TENANT_ID}/oauth2/v2.0/token" \
   -d scope="https://graph.microsoft.com/.default" | jq -r .access_token)
 
 
-curl -sk -X POST "${OAUTH_HOST}/graph/v1.0/applications" \
-  -H "Authorization: Bearer ${GRAPH_TOKEN}" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "displayName": "Azure SQL Database",
-    "identifierUris": ["https://database.windows.net"]
-  }' | jq .
+EXISTING_APP_ID=$(curl -sk "${OAUTH_HOST}/graph/v1.0/applications" \
+  -H "Authorization: Bearer ${GRAPH_TOKEN}" | \
+  jq -r '.value[]? | select(.displayName == "Azure SQL Database" or (.identifierUris // [] | index("https://database.windows.net"))) | .id' | head -n 1)
+
+if [ -z "${EXISTING_APP_ID}" ]; then
+  curl -sk -X POST "${OAUTH_HOST}/graph/v1.0/applications" \
+    -H "Authorization: Bearer ${GRAPH_TOKEN}" \
+    -H "Content-Type: application/json" \
+    -d '{
+      "displayName": "Azure SQL Database",
+      "identifierUris": ["https://database.windows.net"]
+    }' | jq .
+else
+  echo "Azure SQL Database application already registered (ID: ${EXISTING_APP_ID})"
+fi
+
 
 
 export SQL_TOKEN=$(curl -sk "${OAUTH_HOST}/${TENANT_ID}/oauth2/v2.0/token" \
