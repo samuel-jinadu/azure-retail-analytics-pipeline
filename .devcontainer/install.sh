@@ -25,4 +25,3 @@ cd "terraform"
 terraform init
 terraform apply -auto-approve
 
-docker exec legacy-store-vm /usr/local/bin/upload_sales.sh
