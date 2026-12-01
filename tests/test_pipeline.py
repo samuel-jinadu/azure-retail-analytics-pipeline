@@ -24,7 +24,11 @@ def db_cursor():
     )
     cursor = conn.cursor()
     yield cursor
-    conn.close()
+    try:
+        conn.close()
+    except Exception:
+        pass
+
 
 def test_silver_sales_has_data(db_cursor):
     """Verify that the SilverSales table is populated."""
