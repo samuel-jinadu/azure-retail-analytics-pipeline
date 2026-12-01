@@ -1,7 +1,8 @@
 import os
 import time
-import pytest
+
 import mssql_python
+import pytest
 
 os.environ["MSSQL_PYTHON_NATIVE_PROVIDER"] = "mssql-odbc"
 

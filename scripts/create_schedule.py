@@ -6,10 +6,10 @@ import urllib3
 import yaml
 from fabric_resources import (
     BASE_URL,
+    WORKSPACE_NAME,
     get_headers,
     get_or_create_item,
     get_or_create_workspace,
-    WORKSPACE_NAME
 )
 
 
