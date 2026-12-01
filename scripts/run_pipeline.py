@@ -1,5 +1,6 @@
 import base64
 import json
+import os
 import time
 from pathlib import Path
 from string import Template
@@ -7,6 +8,8 @@ from string import Template
 import requests
 import urllib3
 import yaml
+from azure.core.credentials import AccessToken
+from azure.storage.blob import BlobServiceClient
 from fabric_resources import (
     BASE_URL,
     WORKSPACE_NAME,
@@ -57,35 +60,63 @@ def_resp = requests.post(
 )
 print("Update definition:", def_resp.status_code, def_resp.text)
 
-print("Triggering Pipeline...")
-resp = requests.post(
-    f"{BASE_URL}/workspaces/{workspace_id}/items/{pipeline_id}/jobs/instances?jobType=Pipeline",
-    headers=headers,
-    verify=False,
-)
-if not resp.ok:
-    print(f"Trigger failed ({resp.status_code}): {resp.text}")
-    exit(1)
 
-job_id = (
-    resp.json().get("id")
-    if resp.text
-    else resp.headers.get("Location", "").rstrip("/").split("/")[-1]
-)
-print(f"Job ID: {job_id}")
+class StaticTokenCredential:
+    def __init__(self, token: str):
+        self._token = token
 
-status = "Running"
-while status in ("Running", "NotStarted", "InProgress"):
-    time.sleep(2)
-    poll_resp = requests.get(
-        f"{BASE_URL}/workspaces/{workspace_id}/items/{pipeline_id}/jobs/instances/{job_id}",
+    def get_token(self, *scopes, **kwargs) -> AccessToken:
+        return AccessToken(self._token, int(time.time()) + 3600)
+
+
+blob_service = BlobServiceClient(
+    account_url=f"{os.getenv('FABRIC_HOST')}/onelake",
+    credential=StaticTokenCredential(os.getenv("STORAGE_TOKEN")),
+    connection_verify=False,
+)
+container = blob_service.get_container_client(WORKSPACE_NAME)
+csv_files = sorted(
+    b.name.split("/")[-1]
+    for b in container.list_blobs(name_starts_with="RetailLakehouse.Lakehouse/Files/")
+    if b.name.endswith(".csv")
+)
+
+if not csv_files:
+    print("No CSV files found in OneLake Files/.")
+    exit(0)
+
+for csv_file in csv_files:
+    print(f"Triggering Pipeline for {csv_file}...")
+    resp = requests.post(
+        f"{BASE_URL}/workspaces/{workspace_id}/items/{pipeline_id}/jobs/instances?jobType=Pipeline",
         headers=headers,
+        json={"executionData": {"parameters": {"fileName": csv_file}}},
         verify=False,
     )
-    status = poll_resp.json().get("status")
-    print(f"Current status: {status}")
+    if not resp.ok:
+        print(f"Trigger failed ({resp.status_code}): {resp.text}")
+        exit(1)
 
-if status == "Completed":
-    print("Pipeline executed successfully!")
-else:
-    print(f"Pipeline failed: {poll_resp.json()}")
+    job_id = (
+        resp.json().get("id")
+        if resp.text
+        else resp.headers.get("Location", "").rstrip("/").split("/")[-1]
+    )
+    print(f"Job ID ({csv_file}): {job_id}")
+
+    status = "Running"
+    while status in ("Running", "NotStarted", "InProgress"):
+        time.sleep(2)
+        poll_resp = requests.get(
+            f"{BASE_URL}/workspaces/{workspace_id}/items/{pipeline_id}/jobs/instances/{job_id}",
+            headers=headers,
+            verify=False,
+        )
+        status = poll_resp.json().get("status")
+        print(f"Current status ({csv_file}): {status}")
+
+    if status == "Completed":
+        print(f"Pipeline executed successfully for {csv_file}!")
+    else:
+        print(f"Pipeline failed for {csv_file}: {poll_resp.json()}")
+        exit(1)
