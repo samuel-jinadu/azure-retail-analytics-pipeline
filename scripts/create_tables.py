@@ -67,5 +67,17 @@ try:
         END
     """)
     print("Table dbo.WatermarkTable created successfully.")
+
+
+    cursor.execute("""
+        IF OBJECT_ID('dbo.ErrorLog', 'U') IS NULL
+        CREATE TABLE dbo.ErrorLog (
+            LogID INT IDENTITY(1,1) PRIMARY KEY,
+            OrderID INT,
+            ErrorReason VARCHAR(255),
+            LoggedAt DATETIME DEFAULT GETDATE()
+        )
+    """)
+    print("Table dbo.ErrorLog created successfully.")
 except Exception as e:
     print(f"Database error: {e}")
