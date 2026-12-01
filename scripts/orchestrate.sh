@@ -8,3 +8,5 @@ source ./mint-tokens.sh
 uv run ./fabric_resources.py || echo "Something went wrong with creating the resources"
 uv run ./create_tables.py || echo "Something went wrong with creating the tables"
 uv run ./upload_data.py || echo "Something went wrong with uploading the data"
+uv run ./run_pipeline.py || echo "Pipeline run failed"
+uv run ./create_schedule.py || echo "Schedule creation failed"
