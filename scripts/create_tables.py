@@ -24,8 +24,8 @@ try:
     )
     cursor = conn.cursor()
     cursor.execute("""
-        IF OBJECT_ID('dbo.RawSales', 'U') IS NULL
-        CREATE TABLE dbo.RawSales (
+        IF OBJECT_ID('dbo.BronzeSales', 'U') IS NULL
+        CREATE TABLE dbo.BronzeSales (
             OrderID INT,
             StoreID VARCHAR(50),
             Product VARCHAR(100),
@@ -33,6 +33,19 @@ try:
             UnitPrice DECIMAL(10, 2)
         )
     """)
-    print("Table dbo.RawSales created successfully.")
+    print("Table dbo.BronzeSales created successfully.")
+
+    cursor.execute("""
+        IF OBJECT_ID('dbo.SilverSales', 'U') IS NULL
+        CREATE TABLE dbo.SilverSales (
+            OrderID INT,
+            StoreID VARCHAR(50),
+            Product VARCHAR(100),
+            Quantity INT,
+            UnitPrice DECIMAL(10, 2),
+            TotalAmount DECIMAL(12, 2) -- New enriched column
+        )
+    """)
+    print("Table dbo.SilverSales created successfully.")
 except Exception as e:
     print(f"Database error: {e}")
