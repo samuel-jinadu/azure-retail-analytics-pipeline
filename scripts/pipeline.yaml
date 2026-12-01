@@ -33,7 +33,7 @@ properties:
             type: DataWarehouseTable
             typeProperties:
               schema: dbo
-              table: RawSales
+              table: BronzeSales
             linkedService:
               name: RetailWarehouse
               properties:
@@ -60,11 +60,11 @@ properties:
                   Quantity, 
                   UnitPrice, 
                   (Quantity * UnitPrice) AS TotalAmount
-              FROM dbo.RawSales
+              FROM dbo.BronzeSales
               WHERE Quantity > 0 AND UnitPrice > 0;
               
               -- Optional: Clear the raw table for the next run
-              TRUNCATE TABLE dbo.RawSales;
+              TRUNCATE TABLE dbo.BronzeSales;
         linkedService:
           name: RetailWarehouse
           properties:

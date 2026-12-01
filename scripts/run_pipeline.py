@@ -5,17 +5,21 @@ import requests
 from fabric_resources import BASE_URL, get_headers, get_or_create_workspace, get_or_create_item
 import json
 from pathlib import Path
+from string import Template
 import yaml
 
-# helper function
-def yaml_to_json(yaml_path: str | Path) -> str:
-    data = yaml.safe_load(Path(yaml_path).read_text(encoding="utf-8"))
+
+def yaml_to_json(yaml_path: str | Path, **variables: str) -> str:
+    raw_yaml = Path(yaml_path).read_text(encoding="utf-8")
+    rendered_yaml = Template(raw_yaml).substitute(**variables)
+    data = yaml.safe_load(rendered_yaml)
     return json.dumps(data, indent=2)
+
 
 headers = get_headers()
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-PIPELINE_YAML_PATH = SCRIPT_DIR.parent /  "pipeline.yaml"
+PIPELINE_YAML_PATH = SCRIPT_DIR /  "pipeline.yaml"
 WORKSPACE_ID = get_or_create_workspace("RetailAnalytics")
 LAKEHOUSE_ID = get_or_create_item(WORKSPACE_ID, "RetailLakehouse", "Lakehouse")
 WAREHOUSE_ID = get_or_create_item(WORKSPACE_ID, "RetailWarehouse", "Warehouse")
@@ -23,7 +27,12 @@ WAREHOUSE_ID = get_or_create_item(WORKSPACE_ID, "RetailWarehouse", "Warehouse")
 pipeline_id = get_or_create_item(WORKSPACE_ID, "CopySalesToSQL", "DataPipeline")
 print(f"Pipeline ID: {pipeline_id}")
 
-pipeline_content = yaml_to_json(PIPELINE_YAML_PATH)
+pipeline_content = yaml_to_json(
+    PIPELINE_YAML_PATH,
+    WORKSPACE_ID=WORKSPACE_ID,
+    LAKEHOUSE_ID=LAKEHOUSE_ID,
+    WAREHOUSE_ID=WAREHOUSE_ID,
+)
 
 encoded_payload = base64.b64encode(pipeline_content.encode("utf-8")).decode("utf-8")
 def_resp = requests.post(
