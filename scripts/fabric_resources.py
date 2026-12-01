@@ -48,3 +48,8 @@ def get_or_create_item(workspace_id: str, display_name: str, item_type: str) -> 
     )
     resp.raise_for_status()
     return resp.json()["id"]
+
+if __name__=="__main__":
+    WORKSPACE_ID = get_or_create_workspace("RetailAnalytics")
+    get_or_create_item(WORKSPACE_ID, "RetailLakehouse", "Lakehouse")
+    get_or_create_item(WORKSPACE_ID, "RetailWarehouse", "Warehouse")
