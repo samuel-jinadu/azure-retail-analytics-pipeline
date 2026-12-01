@@ -1,9 +1,10 @@
 import os
 import time
+from pathlib import Path
+
 import urllib3
 from azure.core.credentials import AccessToken
 from azure.storage.blob import BlobServiceClient
-from pathlib import Path
 
 urllib3.disable_warnings()
 
@@ -17,22 +18,24 @@ if not ACCOUNT_URL or not STORAGE_TOKEN:
     print("FABRIC_HOST or STORAGE_TOKEN missing!")
     exit(1)
 
+
 class StaticTokenCredential:
     def __init__(self, token: str):
         self._token = token
+
     def get_token(self, *scopes, **kwargs) -> AccessToken:
         return AccessToken(self._token, int(time.time()) + 3600)
+
 
 try:
     blob_service_client = BlobServiceClient(
         account_url=f"{ACCOUNT_URL}/onelake",
         credential=StaticTokenCredential(STORAGE_TOKEN),
-        connection_verify=False
+        connection_verify=False,
     )
 
     blob_client = blob_service_client.get_blob_client(
-        container="RetailAnalytics",
-        blob="RetailLakehouse.Lakehouse/Files/sales.csv"
+        container="RetailAnalytics", blob="RetailLakehouse.Lakehouse/Files/sales.csv"
     )
 
     with open(DATA_PATH, "rb") as data:

@@ -1,17 +1,22 @@
-import os
-import requests
-import urllib3
-from fabric_resources import BASE_URL, get_headers, get_or_create_workspace, get_or_create_item
-import json
 from pathlib import Path
 from string import Template
+
+import requests
+import urllib3
 import yaml
+from fabric_resources import (
+    BASE_URL,
+    get_headers,
+    get_or_create_item,
+    get_or_create_workspace,
+)
 
 
 def yaml_to_json(yaml_path: str | Path, **variables: str) -> str:
     raw_yaml = Path(yaml_path).read_text(encoding="utf-8")
     rendered_yaml = Template(raw_yaml).substitute(**variables)
     return yaml.safe_load(rendered_yaml)
+
 
 urllib3.disable_warnings()
 

@@ -1,12 +1,17 @@
-import time
 import base64
 import json
-import requests
-from fabric_resources import BASE_URL, get_headers, get_or_create_workspace, get_or_create_item
-import json
+import time
 from pathlib import Path
 from string import Template
+
+import requests
 import yaml
+from fabric_resources import (
+    BASE_URL,
+    get_headers,
+    get_or_create_item,
+    get_or_create_workspace,
+)
 
 
 def yaml_to_json(yaml_path: str | Path, **variables: str) -> str:
