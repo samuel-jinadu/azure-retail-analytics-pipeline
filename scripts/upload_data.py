@@ -9,7 +9,7 @@ from azure.storage.blob import BlobServiceClient
 urllib3.disable_warnings()
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-DATA_PATH = SCRIPT_DIR.parent / "data" / "sales.csv"
+DATA_PATH = SCRIPT_DIR.parent / "data"
 
 ACCOUNT_URL = os.getenv("FABRIC_HOST")
 STORAGE_TOKEN = os.getenv("STORAGE_TOKEN")
@@ -34,13 +34,13 @@ try:
         connection_verify=False,
     )
 
-    blob_client = blob_service_client.get_blob_client(
-        container="RetailAnalytics", blob="RetailLakehouse.Lakehouse/Files/sales.csv"
-    )
-
-    with open(DATA_PATH, "rb") as data:
-        blob_client.upload_blob(data, overwrite=True)
-
-    print("Successfully uploaded sales.csv to OneLake!")
+   
+    for path in DATA_PATH.glob("*.csv"):
+        blob_client = blob_service_client.get_blob_client(
+                container="RetailAnalytics", blob=f"RetailLakehouse.Lakehouse/Files/{path.name}"
+            )
+        with open(path, "rb") as data:
+            blob_client.upload_blob(data, overwrite=True)
+            print(f"Successfully uploaded {path.name} to OneLake!")
 except Exception as e:
     print(f"Upload failed: {e}")

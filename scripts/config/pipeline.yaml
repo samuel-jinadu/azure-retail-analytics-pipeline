@@ -15,7 +15,7 @@ properties:
             typeProperties:
               location:
                 type: LakehouseLocation
-                fileName: sales.csv
+                wildcardFileName: "*.csv"
                 folderPath: Files
               columnDelimiter: ","
               firstRowAsHeader: true
@@ -51,33 +51,50 @@ properties:
         scripts:
           - type: Query
             text: |
-              -- 1. Get the last processed OrderID
-              DECLARE @LastWatermark INT;
-              SELECT @LastWatermark = LastWatermarkValue 
-              FROM dbo.WatermarkTable 
-              WHERE TableName = 'SilverSales';
+              BEGIN TRY
+                BEGIN TRANSACTION;
 
-              -- 2. Insert ONLY new records into Silver
-              INSERT INTO dbo.SilverSales (OrderID, StoreID, Product, Quantity, UnitPrice, TotalAmount)
-              SELECT 
-                  OrderID, 
-                  StoreID, 
-                  Product, 
-                  Quantity, 
-                  UnitPrice, 
-                  (Quantity * UnitPrice) AS TotalAmount
-              FROM dbo.BronzeSales
-              WHERE OrderID > ISNULL(@LastWatermark, 0) 
-                AND Quantity > 0 
-                AND UnitPrice > 0;
+                -- 1. Get the last processed OrderID
+                DECLARE @LastWatermark INT;
+                SELECT @LastWatermark = LastWatermarkValue 
+                FROM dbo.WatermarkTable 
+                WHERE TableName = 'SilverSales';
 
-              -- 3. Update the watermark to the new highest OrderID
-              UPDATE dbo.WatermarkTable
-              SET LastWatermarkValue = (SELECT ISNULL(MAX(OrderID), 0) FROM dbo.SilverSales)
-              WHERE TableName = 'SilverSales';
-              
-              -- 4. Clear the raw table for the next run
-              TRUNCATE TABLE dbo.BronzeSales;
+                -- 2. Insert ONLY new records into Silver
+                INSERT INTO dbo.SilverSales (OrderID, StoreID, Product, Quantity, UnitPrice, TotalAmount)
+                SELECT 
+                    OrderID, 
+                    StoreID, 
+                    Product, 
+                    Quantity, 
+                    UnitPrice, 
+                    (Quantity * UnitPrice) AS TotalAmount
+                FROM dbo.BronzeSales
+                WHERE OrderID > ISNULL(@LastWatermark, 0) 
+                  AND Quantity > 0 
+                  AND UnitPrice > 0;
+
+                -- 3. Update the watermark safely (falls back to @LastWatermark if no valid rows)
+                UPDATE dbo.WatermarkTable
+                SET LastWatermarkValue = ISNULL(
+                    (SELECT MAX(OrderID) FROM dbo.BronzeSales WHERE Quantity > 0 AND UnitPrice > 0), 
+                    ISNULL(@LastWatermark, 0)
+                )
+                WHERE TableName = 'SilverSales';
+                
+                -- 4. Clear the raw table for the next run
+                TRUNCATE TABLE dbo.BronzeSales;
+
+                COMMIT TRANSACTION;
+              END TRY
+              BEGIN CATCH
+                -- If anything fails, undo all changes made in this script
+                IF @@TRANCOUNT > 0
+                  ROLLBACK TRANSACTION;
+
+                -- Re-throw the original error so Fabric marks the pipeline activity as Failed
+                THROW;
+              END CATCH;
         linkedService:
           name: RetailWarehouse
           properties:
