@@ -1,0 +1,8 @@
+enabled: true
+configuration:
+  type: Daily
+  times:
+    - "02:00"
+  startDateTime: "2026-12-01T00:00:00"
+  endDateTime: "2027-12-31T23:59:59"
+  localTimeZoneId: UTC
